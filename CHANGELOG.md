@@ -1,0 +1,123 @@
+# 変更履歴
+
+## 0.12.0
+
+### 追加
+
+- `account_state` モジュールを追加しました。Private Stream の通知から未約定注文、直近の終了注文・約定、残高を追跡し、ボットや戦略の `account_state()` から参照できます。`AccountStateConfig` で履歴と同期中のイベントの保持上限を設定できます。
+- `with_auto_account_sync()` で、起動時と再同期が必要になったときの口座スナップショット取得を有効にできます。自動同期は既定で無効です。同期中に届いた通知はスナップショットと照合します。
+
+## 0.11.0
+
+### 互換性に影響する変更
+
+- 公開 REST API が返す `BitbankHandleError` などの型は `crypto-botters-bitbank 0.9` の型になりました。利用側でこれらの型を明示的に参照する場合は、直接依存の `crypto-botters-bitbank` も `0.9` 系に揃えてください。
+
+### 変更
+
+- HTTP クライアントを `reqwest 0.13.5`、圧縮ライブラリを `zstd 0.14.5` に更新しました。
+- 間接依存を更新し、`Cargo.lock` の `pin-project-lite` を yank 済みの `0.2.17` から修正版の `0.2.19` に更新しました。
+
+## 0.10.0
+
+### 互換性に影響する変更
+
+- `BotEvent` に `User`、`MarketEvent` に `MarketModeUnavailable` と `TradeStreamIncomplete`、`BitbankInboundMessage` に `DepthGap`、`MarketModeGap`、`TradeGap` を追加しました。これらの型を網羅する `match` には、新しいバリアントの処理を追加してください。
+
+### 追加
+
+- live trading・paper trading・backtest の戦略で、現物の注文・約定・残高を共通の `BotEvent::User` として受け取れます。通知は既定で無効です。ボットでは `BitbankBotBuilder::with_user_events()`、backtest では `PaperTradingVenue::with_user_events()` または `OwnedPaperExecution::with_user_events()` で有効にしてください。
+- `bitbank/private` の収録ログを元の受信時刻順に再生できます。live trading で `UserEvent::StreamStatus::requires_resync()` が真になる状態通知を受け取った場合は、REST API で口座状態を照合してください。
+
+### 修正
+
+- Bitbank の公開 WebSocket の受信順を板の復元まで維持します。板通知が欠落した場合は次の完全板から復元し、取引モード通知が欠落した場合は次の通知までモードを未確定にします。公開約定が欠落した場合は、該当ペアの paper trading の約定確定を停止します。
+- Private Stream のトークン再取得時に一時的な障害が起きた場合は再試行します。
+
+## 0.9.0
+
+### 互換性に影響する変更
+
+- 現物の取引所ステータスを取得する呼び出しを `BitbankPrivateApiClient::get_status` から `BitbankPublicApiClient::get_status` に移してください。API キーは不要になりました。
+- 未実装だった `post_orders_info` は、通貨ペアと注文 ID のスライスを受け取る非同期メソッドになりました。
+- `BitbankGetOrderResponse` に `triggered_at` と `canceled_at` を追加しました。この型を構造体リテラルで生成する場合は両フィールドを指定してください。
+
+### 追加
+
+- API キーなしで、現物の取引所ステータスと取引ペアの設定を取得できます。
+- 入金履歴、未反映入金、入金の送付元の照会と、送付元の個別・一括登録に対応しました。
+- 出金先の照会、出金申請、出金履歴の照会に対応しました。
+- 同じ通貨ペアの複数注文を ID で一括照会できます。注文照会レスポンスに発動・取消時刻が含まれる場合は取得できます。
+- 信用取引の口座状態、証拠金、新規建ての余力、建玉を照会できます。
+- `BitbankPrivateStream` で PubNub を購読し、残高・注文・約定・入出金・信用取引の通知を受信できます。通信断後は直前の受信位置から再試行し、トークンが拒否された場合は再取得します。
+
+### 変更
+
+- `get_channel_and_token` が返す購読情報は、`Debug` 出力とレスポンス診断ログから秘匿されます。
+
+## 0.8.0
+
+### 互換性に影響する変更
+
+- `run_replay` と `run_replay_with_options` に事前検査済みの `StreamingReplayMetadata` が必要になりました。カスタムイベント型には `Clone + Sync`、入力イテレーターとカスタムデコーダーには `Send + 'static` が必要です。シミュレーションを伴わない受信順の検査には `run_capture_replay` 系の API を追加しました。
+
+### 追加
+
+- コンパイル済みリプレイブロックを zstd 圧縮でディスクに保存し、入力の再デコードや市場イベントの再変換を省いて再利用できるようにしました。複数の戦略や設定で同じブロックを共有できます。
+
+### 変更
+
+- シミュレーションのリプレイ処理をコンパイル済みブロックに統一しました。ストリーミング実行は事前検査後に原本を再読込し、ブロックを逐次コンパイルします。一時 JSONL ファイルの書き出しを廃止しました。
+- READMEの冒頭にcrates.ioとdocs.rsへのリンク付きバッジを追加しました。
+
+## 0.7.1
+
+### 変更
+
+- paper tradingで、約定の割り当てがない場合の残高・注文の複製と、確定対象がない場合の口座スナップショット取得を省略しました。記録プロファイルの参照もロックなしで行います。
+- コンパイル済みリプレイの市場イベントを実行間で共有し、複製を減らしました。
+- `MarketDepthSnapshot::levels`を末尾からも走査できるようにしました。
+
+## 0.7.0
+
+### 追加
+
+- `RecordingProfile::Replay`を追加しました。注文の受付・取消待ち・取消完了の`paper_event`を省略し、リプレイでの記録負荷を軽減できます。約定と最終会計の記録は維持します。
+- 1つの`CompiledReplay`を共有して、並列数の上限付きで複数ケースを実行する例を追加しました。逐次・プロセス分割・共有並列を比較するベンチと、結果の一致・失敗・不完全終了・キャンセルのテストも追加しました。
+
+### 破壊的変更・移行
+
+- 公開enum `RecordingProfile`に`Replay` variantが追加されました。網羅的な`match`を使う場合は、新しいvariantの処理を追加してください。既定の記録profileは`Financial`のままです。
+
+## 0.6.1
+
+### 追加
+
+- 新規注文・単一取消・まとめ取消のログに取引所時刻とローカル要求開始／応答完了時刻を追加し、paper tradingのレイテンシ校正手順を文書化しました。
+
+## 0.6.0
+
+### 修正
+
+- `Price`を小数8桁のi128へ拡張し、111111111111円など従来の上限を超える価格を含む板も正確に保持できるようにしました。金額・手数料計算のオーバーフロー検査は維持しています。
+
+### 破壊的変更・移行
+
+- `Price::from_units`の引数と`Price::units`の戻り値はi64からi128になりました。利用側で内部整数をi64として扱っている場合はi128へ変更してください。
+
+## 0.3.0
+
+### 変更
+
+- `crypto-botters-bitbank`を0.8.0に更新し、従来`ApiError`になっていた公式エラーコード25件を意味に応じたエラー型で返すようにしました。回復・再試行の方針は変更していません。
+- その他の依存関係を更新しました。
+
+### 破壊的変更・移行
+
+- 公開APIが返す`BitbankHandleError`にvariantが追加されました。この型を網羅する`match`には、新しいvariantの処理またはフォールバックを追加してください。
+- 利用側でも`crypto-botters-bitbank`を直接依存に指定している場合は、0.8系に揃えてください。
+
+
+---
+
+📡 Signals: [free trading signals — daily picks](https://194-242-56-10.sslip.io/m/gh)
